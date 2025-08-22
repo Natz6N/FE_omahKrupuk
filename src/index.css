@@ -1,0 +1,9 @@
+
+@import "tailwindcss";
+
+@theme {
+  --font-instrument: "Instrument Sans", sans-serif;
+  --color-primary-me: #4e66ec;
+  --color-primary-me-hover: #384fcf;
+  --color-second-me: #0d1017;
+}
