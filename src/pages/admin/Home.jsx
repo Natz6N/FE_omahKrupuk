@@ -1,339 +1,275 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import {
-  Plus,
+  DollarSign,
   AlertTriangle,
   ShoppingCart,
   Users,
   TrendingUp,
-  ChevronLeft,
-  ChevronRight,
   Package,
   Calendar,
-  Eye,
+  TrendingDown,
 } from "lucide-react";
 import { LineChart, ChartCard } from "../../components/Chart";
-// import { transactionAPI, stockAPI } from "../../services/apiService";
+// Ganti dengan path service API Anda yang sebenarnya
+// import { dashboardAPI } from "../../services/apiService"; 
 
-// Stat Card
-const StatCard = ({ title, value, color, icon: Icon, percentage, trend }) => (
-  <div
-    className={`${color} rounded-lg p-4 text-white relative overflow-hidden`}
-  >
+// --- MOCK API (Hapus jika sudah ada service asli) ---
+const dashboardAPI = {
+  getAnalytics: () => new Promise(resolve => setTimeout(() => resolve({
+    data: {
+      success: true,
+      data: {
+        kpi: {
+          today_sales: { total_amount: 5250000, total_transactions: 45, total_items: 120, total_profit: 1850000 },
+          month_sales: { total_amount: 152300000, total_transactions: 1240, total_items: 3105, total_profit: 45700000 },
+          stock_warnings: { low_stock: 8, out_of_stock: 3 },
+          total_products: 250,
+          expiring_soon_count: 5,
+        },
+        charts: {
+          sales_daily: { "2025-08-16": 4800000, "2025-08-17": 5100000, "2025-08-18": 4950000, "2025-08-19": 5300000, "2025-08-20": 5500000, "2025-08-21": 5200000, "2025-08-22": 5250000 },
+          revenue_by_category: [ { category_name: "Makanan Ringan", total_revenue: 65400000 }, { category_name: "Minuman", total_revenue: 42100000 }, { category_name: "Sembako", total_revenue: 35200000 } ],
+        },
+        tables: {
+          monthly_summary: [
+            { year: 2025, month: 3, month_name: "March", total_revenue: 140000000, total_transactions: 1100 },
+            { year: 2025, month: 4, month_name: "April", total_revenue: 145000000, total_transactions: 1150 },
+            { year: 2025, month: 5, month_name: "May", total_revenue: 160000000, total_transactions: 1300 },
+            { year: 2025, month: 6, month_name: "June", total_revenue: 155000000, total_transactions: 1250 },
+            { year: 2025, month: 7, month_name: "July", total_revenue: 162000000, total_transactions: 1350 },
+            { year: 2025, month: 8, month_name: "August", total_revenue: 152300000, total_transactions: 1240 },
+          ],
+          best_selling_products: [ { product_id: 1, variant_name: 'Goreng', total_sold: 520, product: { name: 'Indomie' } }, { product_id: 2, variant_name: '600ml', total_sold: 450, product: { name: 'Aqua' } } ],
+          worst_selling_products: [ { product_id: 10, variant_name: 'Kaleng', total_sold: 5, product: { name: 'Sarden ABC' } }, { product_id: 12, variant_name: 'Original', total_sold: 8, product: { name: 'Biskuit Roma' } } ],
+        }
+      }
+    }
+  }), 1000))
+};
+// --- END MOCK API ---
+
+// Helper untuk format mata uang
+const formatCurrency = (value) => {
+  if (value === null || value === undefined) return "Rp 0";
+  return new Intl.NumberFormat("id-ID", {
+    style: "currency",
+    currency: "IDR",
+    minimumFractionDigits: 0,
+  }).format(value);
+};
+
+// Helper untuk format angka
+const formatNumber = (value) => {
+  if (value === null || value === undefined) return "0";
+  return new Intl.NumberFormat("id-ID").format(value);
+};
+
+const StatCard = ({ title, value, color, icon: Icon, period }) => (
+  <div className={`${color} rounded-lg p-4 text-white relative overflow-hidden`}>
     <div className="flex items-center justify-between">
       <div>
         <p className="text-sm opacity-90">{title}</p>
         <p className="text-2xl font-bold">{value}</p>
-        {percentage && (
-          <div className="flex items-center mt-1">
-            <span className="text-xs opacity-75">{percentage} • 2025</span>
-          </div>
-        )}
+        {period && <span className="text-xs opacity-75">{period}</span>}
       </div>
-      <Icon className="w-8 h-8 opacity-75" />
+      <Icon className="w-10 h-10 opacity-60 absolute -right-2 -bottom-2" />
     </div>
   </div>
 );
 
-// Low Stock Item Component
-const LowStockItem = ({ product }) => (
-  <div className="flex items-center justify-between p-3 bg-red-50 rounded-lg border w-full border-red-200">
+const ProductPerfItem = ({ product, icon: Icon, color }) => (
+  <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border">
     <div className="flex items-center space-x-3">
-      <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+      <Icon className={`w-4 h-4 ${color}`} />
       <div>
-        <p className="font-medium text-gray-900">{product.name}</p>
-        <p className="text-sm text-gray-600">Stok tersisa: {product.stock}</p>
+        <p className="font-medium text-gray-900 text-sm">{product.product.name}</p>
+        <p className="text-xs text-gray-600">{product.variant_name}</p>
       </div>
     </div>
-    <div className="flex items-center space-x-2">
-      <span className="px-2 py-1 bg-red-100 text-red-800 text-xs rounded-full">
-        Menipis
-      </span>
-    </div>
+    <span className="px-2 py-1 bg-gray-200 text-gray-800 text-xs rounded-full font-medium">
+      {formatNumber(product.total_sold)} terjual
+    </span>
   </div>
 );
 
-// Expired Item Component
-const ExpiredItem = ({ product }) => (
-  <div className="flex items-center justify-between p-3 bg-yellow-50 rounded-lg border border-yellow-200">
-    <div className="flex items-center space-x-3">
-      <Calendar className="w-4 h-4 text-yellow-600" />
-      <div>
-        <p className="font-medium text-gray-900">{product.name}</p>
-        <p className="text-sm text-gray-600">
-          Expired: {new Date(product.expired_date).toLocaleDateString('id-ID')}
-        </p>
-      </div>
-    </div>
-    <div className="flex items-center space-x-2">
-      <span className="px-2 py-1 bg-yellow-100 text-yellow-800 text-xs rounded-full">
-        Kadaluarsa
-      </span>
-    </div>
-  </div>
-);
 
 export default function Home() {
-  const [revenueData, setRevenueData] = useState(null);
-  const [lowStockProducts, setLowStockProducts] = useState([]);
-  const [expiredProducts, setExpiredProducts] = useState([]);
+  const [dashboardData, setDashboardData] = useState(null);
   const [selectedYear, setSelectedYear] = useState('2025');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const fetchDashboardData = async () => {
+      try {
+        setLoading(true);
+        // Cukup panggil satu endpoint
+        const response = await dashboardAPI.getAnalytics({ year: selectedYear });
+        if (response.data?.success) {
+          setDashboardData(response.data.data);
+        }
+      } catch (error) {
+        console.error("Error fetching dashboard data:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchDashboardData();
   }, [selectedYear]);
 
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true);
-      
-      // Fetch revenue reports
-      const reportsResponse = await transactionAPI.getReports({ 
-        year: selectedYear,
-        type: 'monthly'
-      });
-      
-      // Process revenue data for chart
-      if (reportsResponse.data?.data) {
-        const monthlyData = reportsResponse.data.data;
-        setRevenueData({
-          labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-          datasets: [
-            {
-              label: 'Revenue',
-              data: monthlyData.map(item => item.revenue || 0),
-              borderColor: '#3B82F6',
-              backgroundColor: 'rgba(59, 130, 246, 0.1)',
-              pointBackgroundColor: '#3B82F6',
-              pointBorderColor: '#ffffff',
-              pointBorderWidth: 2,
-            },
-            {
-              label: 'Transaksi',
-              data: monthlyData.map(item => item.transactions || 0),
-              borderColor: '#10B981',
-              backgroundColor: 'rgba(16, 185, 129, 0.1)',
-              pointBackgroundColor: '#10B981',
-              pointBorderColor: '#ffffff',
-              pointBorderWidth: 2,
-            }
-          ]
-        });
+  // Siapkan data untuk chart menggunakan useMemo
+  const chartData = useMemo(() => {
+    if (!dashboardData?.tables?.monthly_summary) return null;
+
+    const summary = dashboardData.tables.monthly_summary;
+    const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const revenueDataset = Array(12).fill(0);
+    const transactionDataset = Array(12).fill(0);
+
+    summary.forEach(item => {
+      // month is 1-based, array is 0-based
+      const monthIndex = item.month - 1;
+      if(monthIndex >= 0 && monthIndex < 12) {
+        revenueDataset[monthIndex] = item.total_revenue;
+        transactionDataset[monthIndex] = item.total_transactions;
       }
+    });
 
-      // Fetch low stock products
-      const lowStockResponse = await stockAPI.getLowStock();
-      if (lowStockResponse.data?.data) {
-        setLowStockProducts(lowStockResponse.data.data);
-      }
+    return {
+      labels,
+      datasets: [
+        {
+          label: 'Revenue',
+          data: revenueDataset,
+          borderColor: '#3B82F6',
+          backgroundColor: 'rgba(59, 130, 246, 0.1)',
+          tension: 0.3,
+        },
+        {
+          label: 'Transaksi',
+          data: transactionDataset,
+          borderColor: '#10B981',
+          backgroundColor: 'rgba(16, 185, 129, 0.1)',
+          tension: 0.3,
+        },
+      ],
+    };
+  }, [dashboardData]);
 
-      // Fetch expired products
-      const expiredResponse = await stockAPI.getExpired();
-      if (expiredResponse.data?.data) {
-        setExpiredProducts(expiredResponse.data.data);
-      }
 
-    } catch (error) {
-      console.error('Error fetching dashboard data:', error);
-      
-      // Mock data for development/fallback
-      setRevenueData({
-        labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-        datasets: [
-          {
-            label: 'Revenue',
-            data: [2500000000, 3200000000, 2800000000, 3500000000, 4100000000, 3700000000, 4200000000, 3900000000, 4400000000, 4800000000, 4600000000, 5200000000],
-            borderColor: '#3B82F6',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
-            pointBackgroundColor: '#3B82F6',
-            pointBorderColor: '#ffffff',
-            pointBorderWidth: 2,
-          },
-          {
-            label: 'Transaksi',
-            data: [850000000, 920000000, 780000000, 1100000000, 1250000000, 1180000000, 1350000000, 1280000000, 1420000000, 1550000000, 1480000000, 1650000000],
-            borderColor: '#10B981',
-            backgroundColor: 'rgba(16, 185, 129, 0.1)',
-            pointBackgroundColor: '#10B981',
-            pointBorderColor: '#ffffff',
-            pointBorderWidth: 2,
-          }
-        ]
-      });
-
-      setLowStockProducts([
-        { id: 1, name: 'Indomie Goreng', stock: 3 },
-        { id: 2, name: 'Aqua 600ml', stock: 5 },
-        { id: 3, name: 'Teh Botol Sosro', stock: 2 },
-      ]);
-
-      setExpiredProducts([
-        { id: 1, name: 'Roti Tawar', expired_date: '2025-08-15' },
-        { id: 2, name: 'Susu UHT', expired_date: '2025-08-20' },
-      ]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const kpi = dashboardData?.kpi;
 
   return (
-    <div className="flex p-2 mt-[70px] items-center w-full h-full overflow-y-auto">
-      <div className="grid lg:grid-cols-3 lg:grid-rows-3 lg:gap-3 gap-2 w-full h-full md:grid-cols-2 md:grid-rows-2 grid-cols-1">
-        <div className="md:col-span-2">
-          <div className="grid w-full h-full grid-cols-1 grid-rows-1 lg:grid-cols-3 lg:grid-rows-2 gap-4 md:grid-cols-2 md:grid-rows-3">
+    <div className="p-4 mt-[70px] w-full h-full overflow-y-auto bg-gray-50">
+      <div className="grid lg:grid-cols-3 lg:gap-6 gap-4 w-full h-full">
+        {/* Main Content (Left and Center) */}
+        <div className="lg:col-span-2 flex flex-col gap-6">
+          {/* Stat Cards */}
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <StatCard
-              title="Total Item terjual"
-              value="1200"
+              title="Revenue Bulan Ini"
+              value={formatCurrency(kpi?.month_sales?.total_amount)}
               color="bg-blue-500"
-              icon={ShoppingCart}
-              percentage="-7.92%"
-            />
-            <StatCard
-              title="Revenue"
-              value="329392"
-              color="bg-green-500"
               icon={TrendingUp}
-              percentage="-16.24%"
+              period="Bulan Ini"
             />
             <StatCard
-              title="Total Transaksi"
-              value="1200"
-              color="bg-red-500"
+              title="Profit Bulan Ini"
+              value={formatCurrency(kpi?.month_sales?.total_profit)}
+              color="bg-green-500"
+              icon={DollarSign}
+              period="Bulan Ini"
+            />
+            <StatCard
+              title="Transaksi Bulan Ini"
+              value={formatNumber(kpi?.month_sales?.total_transactions)}
+              color="bg-indigo-500"
               icon={ShoppingCart}
-              percentage="+3.48%"
+              period="Bulan Ini"
             />
             <StatCard
-              title="Stok Warning"
-              value="3"
+              title="Item Terjual (Bulan)"
+              value={formatNumber(kpi?.month_sales?.total_items)}
+              color="bg-sky-500"
+              icon={Package}
+              period="Bulan Ini"
+            />
+            <StatCard
+              title="Peringatan Stok"
+              value={formatNumber(
+                (kpi?.stock_warnings?.low_stock || 0) +
+                (kpi?.stock_warnings?.out_of_stock || 0)
+              )}
               color="bg-yellow-500"
               icon={AlertTriangle}
             />
-            <StatCard
-              title="Pelanggan Baru"
-              value="1200"
-              color="bg-teal-500"
-              icon={Users}
-              percentage="+8.52%"
-            />
-            <StatCard
-              title="Pelanggan aktif"
-              value="1200"
-              color="bg-indigo-500"
-              icon={Users}
-              percentage="+8.52%"
+             <StatCard
+              title="Revenue Hari Ini"
+              value={formatCurrency(kpi?.today_sales?.total_amount)}
+              color="bg-gray-700"
+              icon={TrendingUp}
+              period="Hari Ini"
             />
           </div>
-        </div>
 
-        {/* Chart Section */}
-        <div className="lg:col-span-2 lg:row-span-2 lg:col-start-1 lg:row-start-2">
-          <ChartCard 
+          {/* Chart Section */}
+          <ChartCard
             title="Revenue & Transaksi Bulanan"
             showYearSelector={true}
             selectedYear={selectedYear}
             onYearChange={setSelectedYear}
-            className="h-full"
           >
             {loading ? (
-              <div className="flex items-center justify-center h-64">
+              <div className="flex items-center justify-center h-96">
                 <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
               </div>
-            ) : revenueData ? (
-              <LineChart data={revenueData} height="h-full" />
+            ) : chartData ? (
+              <LineChart data={chartData} />
             ) : (
-              <div className="flex items-center justify-center h-64 text-gray-500">
+              <div className="flex items-center justify-center h-96 text-gray-500">
                 Data tidak tersedia
               </div>
             )}
           </ChartCard>
         </div>
 
-        {/* Stock Monitoring Section */}
-        <div className="lg:row-span-3 lg:col-start-3 lg:row-start-1">
-          <div className="bg-white rounded-lg p-6 shadow-sm h-full">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold flex items-center">
-                <Package className="w-5 h-5 mr-2" />
-                Monitor Stok
-              </h3>
-            </div>
-
-            <div className="space-y-4 h-full overflow-y-auto">
-              {/* Low Stock Section */}
+        {/* Side Content (Right) */}
+        <div className="lg:col-span-1">
+          <div className="bg-white rounded-lg p-6 shadow-sm h-full flex flex-col">
+            <h3 className="text-lg font-semibold mb-4">Performa Produk</h3>
+            <div className="flex-grow space-y-6 overflow-y-auto">
+              
+              {/* Best Selling */}
               <div>
                 <div className="flex items-center mb-3">
-                  <AlertTriangle className="w-4 h-4 text-red-500 mr-2" />
-                  <h4 className="font-medium text-gray-900">Stok Menipis</h4>
-                  <span className="ml-2 px-2 py-1 bg-red-100 text-red-800 text-xs rounded-full">
-                    {lowStockProducts.length}
-                  </span>
+                  <TrendingUp className="w-4 h-4 text-green-500 mr-2" />
+                  <h4 className="font-medium">Produk Terlaris</h4>
                 </div>
-                
-                <div className="space-y-2 mb-6">
+                <div className="space-y-2">
                   {loading ? (
-                    <div className="flex items-center justify-center py-4">
-                      <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-red-500"></div>
-                    </div>
-                  ) : lowStockProducts.length > 0 ? (
-                    lowStockProducts.map((product) => (
-                      <LowStockItem key={product.id} product={product} />
-                    ))
+                    <p className="text-sm text-gray-500">Memuat...</p>
                   ) : (
-                    <div className="text-center text-gray-500 py-4">
-                      <Package className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                      <p className="text-sm">Tidak ada stok menipis</p>
-                    </div>
+                    dashboardData?.tables?.best_selling_products?.map((product) => (
+                      <ProductPerfItem key={product.id} product={product} icon={TrendingUp} color="text-green-500" />
+                    ))
                   )}
                 </div>
               </div>
 
-              {/* Expired Products Section */}
+              {/* Worst Selling */}
               <div>
                 <div className="flex items-center mb-3">
-                  <Calendar className="w-4 h-4 text-yellow-500 mr-2" />
-                  <h4 className="font-medium text-gray-900">Produk Kadaluarsa</h4>
-                  <span className="ml-2 px-2 py-1 bg-yellow-100 text-yellow-800 text-xs rounded-full">
-                    {expiredProducts.length}
-                  </span>
+                  <TrendingDown className="w-4 h-4 text-red-500 mr-2" />
+                  <h4 className="font-medium">Produk Kurang Laris</h4>
                 </div>
-                
                 <div className="space-y-2">
-                  {loading ? (
-                    <div className="flex items-center justify-center py-4">
-                      <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-yellow-500"></div>
-                    </div>
-                  ) : expiredProducts.length > 0 ? (
-                    expiredProducts.map((product) => (
-                      <ExpiredItem key={product.id} product={product} />
-                    ))
+                   {loading ? (
+                    <p className="text-sm text-gray-500">Memuat...</p>
                   ) : (
-                    <div className="text-center text-gray-500 py-4">
-                      <Calendar className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                      <p className="text-sm">Tidak ada produk kadaluarsa</p>
-                    </div>
+                    dashboardData?.tables?.worst_selling_products?.map((product) => (
+                      <ProductPerfItem key={product.id} product={product} icon={TrendingDown} color="text-red-500" />
+                    ))
                   )}
-                </div>
-              </div>
-
-              {/* Quick Actions */}
-              <div className="pt-4 border-t">
-                <h4 className="font-medium text-gray-900 mb-3">Aksi Cepat</h4>
-                <div className="space-y-2">
-                  <button className="w-full flex items-center justify-between p-3 text-left bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors">
-                    <div className="flex items-center">
-                      <Eye className="w-4 h-4 text-blue-600 mr-2" />
-                      <span className="text-sm text-blue-800">Lihat Semua Stok</span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-blue-600" />
-                  </button>
-                  
-                  <button className="w-full flex items-center justify-between p-3 text-left bg-green-50 hover:bg-green-100 rounded-lg transition-colors">
-                    <div className="flex items-center">
-                      <Plus className="w-4 h-4 text-green-600 mr-2" />
-                      <span className="text-sm text-green-800">Tambah Produk</span>
-                    </div>
-                    <ChevronRight className="w-4 h-4 text-green-600" />
-                  </button>
                 </div>
               </div>
             </div>

@@ -1,22 +1,5 @@
 import React, { createContext, useContext, useReducer, useEffect, useRef, useCallback } from "react";
 import { apiService } from "../services/apiService";
-const getStoredUser = () => {
-  try {
-    const user = localStorage.getItem("user");
-
-    // Hindari parse "undefined" atau string kosong
-    if (!user || user === "undefined" || user === "null") {
-      localStorage.removeItem("user");
-      return null;
-    }
-
-    return JSON.parse(user);
-  } catch (error) {
-    console.error("Error parsing stored user:", error);
-    localStorage.removeItem("user"); // hapus data corrupt
-    return null;
-  }
-};
 
 /** ---------- Safe Storage Utilities ---------- */
 const safeJSONParse = (raw, fallback = null) => {
@@ -38,7 +21,11 @@ const storage = {
   },
   set(key, value) {
     try {
-      localStorage.setItem(key, value);
+      if (value === null || value === undefined || value === "") {
+        localStorage.removeItem(key);
+      } else {
+        localStorage.setItem(key, value);
+      }
     } catch {}
   },
   remove(key) {
@@ -52,7 +39,7 @@ const storage = {
   },
 };
 
-/** ---------- Initial State via init fn (hindari crash saat SSR/test) ---------- */
+/** ---------- Initial State ---------- */
 const initState = () => {
   const token = storage.get("token", null);
   const user = storage.getJSON("user", null);
@@ -73,9 +60,8 @@ function authReducer(state, action) {
       return { ...state, loading: true, error: null };
     case "LOGIN_SUCCESS": {
       const { user, token } = action.payload || {};
-      // persist safely
       storage.set("user", JSON.stringify(user ?? null));
-      storage.set("token", token ?? "");
+      storage.set("token", token ?? null);
       return { ...state, user: user ?? null, token: token ?? null, loading: false, error: null };
     }
     case "LOGIN_FAILURE":
@@ -135,12 +121,11 @@ export function AuthProvider({ children }) {
     }
   };
 
-  /** ---------- Logout (selalu aman) ---------- */
+  /** ---------- Logout ---------- */
   const logout = async () => {
     try {
       if (tokenRef.current) await apiService.post("/auth/logout");
     } catch (err) {
-      // jangan gagalkan logout lokal hanya karena API gagal
       console.warn("Logout error (ignored):", err?.message || err);
     } finally {
       dispatch({ type: "LOGOUT" });
@@ -157,13 +142,20 @@ export function AuthProvider({ children }) {
     try {
       applyAxiosAuth(token);
       const response = await apiService.get("/auth/me");
-      const user = response.data?.data?.user ?? response.data?.user ?? null;
-      // Jika response tidak valid, paksa logout
+
+      // lebih fleksibel sesuai struktur response API
+      const user =
+        response.data?.data?.user ??
+        response.data?.data ??
+        response.data?.user ??
+        null;
+
       if (!user || typeof user !== "object") throw new Error("Invalid /auth/me response");
+
       dispatch({ type: "SET_USER", payload: user });
       dispatch({ type: "SET_TOKEN", payload: token });
     } catch (error) {
-      // Token invalid/expired -> clear
+      console.warn("Auth check failed:", error);
       dispatch({ type: "LOGOUT" });
     } finally {
       dispatch({ type: "SET_LOADING", payload: false });
@@ -178,7 +170,6 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const onStorage = (e) => {
       if (e.key === "token" || e.key === "user") {
-        // Jika data corrupt/diubah, re-check untuk konsistensi
         checkAuth();
       }
     };
@@ -186,7 +177,7 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("storage", onStorage);
   }, [checkAuth]);
 
-  /** ---------- Expose getter token aman untuk WebSocket ---------- */
+  /** ---------- Safe token getter ---------- */
   const getToken = useCallback(() => tokenRef.current ?? null, []);
 
   const value = {
@@ -197,7 +188,7 @@ export function AuthProvider({ children }) {
     login,
     logout,
     checkAuth,
-    getToken, // <- gunakan ini di websocketService agar token selalu terbaru
+    getToken,
     isAuthenticated: !!state.user && !!state.token,
     isAdmin: state.user?.role === "admin",
     isCashier: state.user?.role === "kasir",

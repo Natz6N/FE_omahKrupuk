@@ -200,3 +200,11 @@ export const utilsAPI = {
   appInfo: () => apiService.get('/utils/app-info'),
   permissions: () => apiService.get('/utils/permissions'),
 };
+// Barcode API
+export const barcodeAPI = {
+  bulkGenerate: (data) => apiService.post('/barcode/bulk-generate', data),
+  generate: (data) => apiService.post('/barcode/generate', data),
+  validate: (data) => apiService.post('/barcode/validate', data),
+  findByCode: (code) => apiService.get(`/barcode/${code}`),
+  print: (variantId) => `${BASE_URL}/barcode/print/${variantId}`, // URL langsung buat print
+};

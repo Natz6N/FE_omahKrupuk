@@ -10,10 +10,12 @@ import { websocketService } from "./services/websocketService";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { WebSocketProvider } from "./components/WebSocketProvider";
 import Login from "./pages/Login";
-// import Cashier from "./pages/Cashier";
+import BarcodePrintPage from "./pages/admin/BarcodePrintPage";
+import CashierPage from "./pages/CashierPage";
 // import Home from "./pages/admin/Home";
 // import LoadingSpinner from "./components/LoadingSpinner";
 // import Home from './pages/Home';
+import ProductPage from "./pages/admin/Product";
 import DashboardLayouts from "./components/DashboardLayouts";
 import Home from "./pages/admin/Home";
 function AppContent() {
@@ -42,16 +44,16 @@ function AppContent() {
           </ProtectedRoute>
         }
       >
-        {/* <Route index element={<Navigate to="/cashier" replace />} />
+        <Route index element={<Navigate to="/cashier" replace />} />
 
         <Route
           path="cashier"
           element={
             <ProtectedRoute requiredRole="kasir">
-              <Cashier />
+              <CashierPage />
             </ProtectedRoute>
           }
-        /> */}
+        />
 
         <Route
           path="admin"
@@ -61,8 +63,16 @@ function AppContent() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="admin/Product"
+          element={
+            <ProtectedRoute requiredRole="admin">
+              <ProductPage />
+            </ProtectedRoute>
+          }
+        />
       </Route>
-
+      <Route path="/print/barcode/:variantId" element={<BarcodePrintPage />} />
       <Route path="/Dashboard" element={<DashboardLayouts />}>
         <Route path="*" element={<Navigate to="/" replace />} />
         <Route index element={<Home />} />
